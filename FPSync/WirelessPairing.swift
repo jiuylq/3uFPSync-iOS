@@ -72,7 +72,9 @@ final class WirelessPairing: NSObject, ObservableObject, NetServiceDelegate {
     /// the old thread finally returns.
     private var hostBusy = false
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
-    private var activity: Activity<PairingActivityAttributes>?
+    /// Type-erased holder so `WirelessPairing` itself stays available on iOS 16;
+    /// Live Activities are only used by iOS 27 wireless pairing.
+    private var activityHolder: AnyObject?
     /// Set from the main actor, polled by the accept loop.
     private let cancelFlag = CancelFlag()
 
@@ -108,7 +110,9 @@ final class WirelessPairing: NSObject, ObservableObject, NetServiceDelegate {
         let runGeneration = generation
         cancelFlag.set(false)
         beginBackgroundTask()
-        startActivity()
+        if #available(iOS 16.2, *) {
+            startActivity()
+        }
         log?("wireless pair: advertising as \(Self.displayName), waiting for the device")
 
         // Blocking socket + FFI work stays off the cooperative pool.
@@ -126,8 +130,10 @@ final class WirelessPairing: NSObject, ObservableObject, NetServiceDelegate {
                     Task { @MainActor in
                         guard runGeneration == self.generation else { return }
                         self.pin = pin
-                        self.updateActivity(pin: pin,
-                                            status: L("在设置 → 隐私与安全性 → 开发者模式里确认配对"))
+                        if #available(iOS 16.2, *) {
+                            self.updateActivity(pin: pin,
+                                                status: L("在设置 → 隐私与安全性 → 开发者模式里确认配对"))
+                        }
                         self.log?("wireless pair: PIN shown in app and Live Activity")
                     }
                 }
@@ -144,7 +150,9 @@ final class WirelessPairing: NSObject, ObservableObject, NetServiceDelegate {
         cancelFlag.set(true)
         stopAdvertising()
         endBackgroundTask()
-        endActivity(status: L("已取消"))
+        if #available(iOS 16.2, *) {
+            endActivity(status: L("已取消"))
+        }
         phase = .idle
         pin = nil
         serviceName = nil
@@ -159,7 +167,9 @@ final class WirelessPairing: NSObject, ObservableObject, NetServiceDelegate {
         cancelFlag.set(true)
         stopAdvertising()
         endBackgroundTask()
-        endActivity(status: L("已结束"))
+        if #available(iOS 16.2, *) {
+            endActivity(status: L("已结束"))
+        }
         phase = .idle
         pin = nil
         serviceName = nil
@@ -172,7 +182,9 @@ final class WirelessPairing: NSObject, ObservableObject, NetServiceDelegate {
         switch result {
         case .success(let record):
             phase = .paired
-            endActivity(status: L("配对完成"))
+            if #available(iOS 16.2, *) {
+                endActivity(status: L("配对完成"))
+            }
             log?("wireless pair: completed, record \(record.count) bytes")
             onPaired?(record)
         case .failure(let error):
@@ -180,7 +192,9 @@ final class WirelessPairing: NSObject, ObservableObject, NetServiceDelegate {
                 phase = .idle
             } else {
                 phase = .failed(error.localizedDescription)
-                endActivity(status: L("配对失败"))
+                if #available(iOS 16.2, *) {
+                    endActivity(status: L("配对失败"))
+                }
                 log?("wireless pair failed: \(error.localizedDescription)")
             }
         }
@@ -239,7 +253,17 @@ final class WirelessPairing: NSObject, ObservableObject, NetServiceDelegate {
     }
 
     // MARK: - Live Activity (PIN on the Dynamic Island)
+    //
+    // ActivityContent / Activity.request(attributes:content:) are iOS 16.2+.
+    // Wireless pairing only runs on iOS 27, so these paths are always available
+    // at runtime; the guards keep the app buildable with an iOS 16 target.
 
+    @available(iOS 16.2, *)
+    private final class LiveActivityHolder {
+        var activity: Activity<PairingActivityAttributes>?
+    }
+
+    @available(iOS 16.2, *)
     private func startActivity() {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             log?("wireless pair: Live Activities disabled, PIN shows in app only")
@@ -250,23 +274,29 @@ final class WirelessPairing: NSObject, ObservableObject, NetServiceDelegate {
             pin: nil,
             status: String(format: L("去设置 → 隐私与安全性 → 开发者模式，点 %@ 配对"), String(Self.displayName)))
         do {
-            activity = try Activity.request(
+            let holder = LiveActivityHolder()
+            holder.activity = try Activity.request(
                 attributes: attributes,
                 content: ActivityContent(state: state, staleDate: nil))
+            activityHolder = holder
         } catch {
             log?("wireless pair: Live Activity start failed: \(error.localizedDescription)")
         }
     }
 
+    @available(iOS 16.2, *)
     private func updateActivity(pin: String, status: String) {
-        guard let activity else { return }
+        guard let holder = activityHolder as? LiveActivityHolder,
+              let activity = holder.activity else { return }
         let state = PairingActivityAttributes.ContentState(pin: pin, status: status)
         Task { await activity.update(ActivityContent(state: state, staleDate: nil)) }
     }
 
+    @available(iOS 16.2, *)
     private func endActivity(status: String) {
-        guard let activity else { return }
-        self.activity = nil
+        guard let holder = activityHolder as? LiveActivityHolder,
+              let activity = holder.activity else { return }
+        activityHolder = nil
         let state = PairingActivityAttributes.ContentState(pin: pin, status: status)
         Task {
             await activity.end(ActivityContent(state: state, staleDate: nil),

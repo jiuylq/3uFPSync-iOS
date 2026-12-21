@@ -236,7 +236,7 @@ struct NoticePanel: View {
 // MARK: - Buttons
 
 /// Primary full-width action. Uses the iOS 26 Liquid Glass prominent button on
-/// new systems and the native bordered prominent button on iOS 17–25.
+/// new systems and the native bordered prominent button on iOS 16–25.
 struct PrimaryActionButton: View {
     let title: String
     let systemImage: String

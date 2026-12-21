@@ -51,7 +51,7 @@ struct SettingsView: View {
                 Text(L("清除后需要重新配对才能安装应用。"))
             }
             .task { sourceCredential = CredentialStore.load() }
-            .onChange(of: sourceCredential) { _, newValue in
+            .onChange(of: sourceCredential) { newValue in
                 let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
                 if trimmed.isEmpty {
                     CredentialStore.delete()
@@ -70,7 +70,7 @@ struct SettingsView: View {
                 HStack(spacing: 6) {
                     if model.isReauthorizing {
                         ProgressView()
-                            .controlSize(.mini)
+                            .controlSize(.small)
                             .accessibilityHidden(true)
                     }
                     Label(model.authorizationStatusTitle,
@@ -366,7 +366,7 @@ struct SettingsView: View {
             NavigationLink {
                 LogView(model: model)
             } label: {
-                settingsRow(symbol: "text.page",
+                settingsRow(symbol: "doc.text",
                             tint: Theme.accent,
                             title: L("安装日志"),
                             subtitle: logSubtitle)
@@ -394,7 +394,7 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
             LabeledContent(L("系统要求")) {
-                Text(L("iOS 17 或更高版本"))
+                Text(L("iOS 16 或更高版本"))
                     .foregroundStyle(.secondary)
             }
             LabeledContent(L("作者")) {
@@ -475,9 +475,7 @@ struct LogView: View {
     var body: some View {
         Group {
             if model.logLines.isEmpty {
-                ContentUnavailableView(L("暂无日志"),
-                                       systemImage: "text.page",
-                                       description: Text(L("开始一次安装后，这里会显示完整过程。")))
+                emptyLogView
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -489,11 +487,11 @@ struct LogView: View {
                             .padding(16)
                             .id("log-end")
                     }
-                    .onChange(of: model.logLines.count) { _, _ in
+                    .onChange(of: model.logLines.count) { _ in
                         if reduceMotion {
                             proxy.scrollTo("log-end", anchor: .bottom)
                         } else {
-                            withAnimation(.smooth(duration: 0.2)) {
+                            withAnimation(.easeInOut(duration: 0.2)) {
                                 proxy.scrollTo("log-end", anchor: .bottom)
                             }
                         }
@@ -505,7 +503,7 @@ struct LogView: View {
         .navigationTitle(L("安装日志"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .navigationBarTrailing) {
                 Button {
                     model.copyLog()
                     copiedCount += 1
@@ -531,9 +529,25 @@ struct LogView: View {
             }
         }
         .onAppear { exportURL = model.exportLogFileURL() }
-        .onChange(of: model.logLines.count) { _, _ in
+        .onChange(of: model.logLines.count) { _ in
             exportURL = model.exportLogFileURL()
         }
-        .sensoryFeedback(.selection, trigger: copiedCount)
+        .hapticFeedback(.selection, trigger: copiedCount)
+    }
+
+    private var emptyLogView: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "doc.text")
+                .font(.system(size: 44))
+                .foregroundStyle(.secondary)
+            Text(L("暂无日志"))
+                .font(.headline)
+            Text(L("开始一次安装后，这里会显示完整过程。"))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

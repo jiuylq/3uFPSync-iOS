@@ -17,6 +17,10 @@ English | [简体中文](README.md)
 - **Tunnel status detection**: The top of the Install page shows whether a tunnel is currently available. Both the built-in loopback and external loopbacks such as LocalDevVPN count; it is not limited to the built-in loopback.
 - **Multiple languages**: By default the app follows the system language. You can also manually choose 简体中文 / 繁體中文 / English / 日本語 / 한국어 / Español under "Settings → Language".
 
+## Requirements
+
+- **iOS 16.0 or later.** Wireless pairing (including the Dynamic Island pairing code, which needs Live Activities on iOS 16.1+) is only available on iOS 27; on iOS 16, import a remote pairing file generated on a computer instead.
+
 ## Which IPAs Can Be Installed and Which Cannot
 
 **Can be installed:**
